@@ -1,0 +1,35 @@
+name: chronoledger-spec
+version: 0.1.0.0
+synopsis: Formal executable specification of the ChronoLedger-X bi-temporal double-entry ledger
+license: Apache-2.0
+
+ghc-options:
+  - -Wall
+  - -Wcompat
+  - -Widentities
+  - -Wincomplete-record-updates
+  - -Wincomplete-uni-patterns
+  - -Wredundant-constraints
+
+dependencies:
+  - base >= 4.16 && < 5
+  - containers
+
+library:
+  source-dirs: src
+  exposed-modules:
+    - ChronoLedger.Spec
+    - ChronoLedger.Vectors
+
+tests:
+  spec-test:
+    main: SpecTest.hs
+    source-dirs: test
+    ghc-options:
+      - -threaded
+      - -rtsopts
+    dependencies:
+      - chronoledger-spec
+      - QuickCheck
+      - directory
+      - filepath
