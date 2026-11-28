@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spec-haskell:
+    name: Haskell oracle + test vectors
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.6.6"
+          enable-stack: true
+          stack-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.stack
+            spec-haskell/.stack-work
+          key: stack-${{ runner.os }}-${{ hashFiles('spec-haskell/package.yaml', 'spec-haskell/stack.yaml') }}
+          restore-keys: stack-${{ runner.os }}-
+      - run: make spec-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-vectors
+          path: test-vectors/ledger_vectors.json
+
+  # Phase 2+ jobs (rust-core, ingest-cpp, zk-noir, bridge-zig, differential)
+  # are added here as each subsystem lands and consumes the vectors artifact.
