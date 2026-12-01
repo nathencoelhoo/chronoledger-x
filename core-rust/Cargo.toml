@@ -1,0 +1,24 @@
+[package]
+name = "chronoledger-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "Apache-2.0"
+description = "Deterministic bi-temporal double-entry ledger, Merkle Sum Tree and WAL"
+publish = false
+
+[lib]
+name = "chronoledger_core"
+path = "src/lib.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Money code must never wrap silently, even in release builds.
+[profile.release]
+overflow-checks = true
+codegen-units = 1
+lto = true
+
+[profile.test]
+overflow-checks = true
