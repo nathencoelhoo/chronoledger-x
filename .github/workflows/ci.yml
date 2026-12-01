@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   spec-haskell:
     name: Haskell oracle + test vectors
@@ -32,5 +35,37 @@ jobs:
           name: test-vectors
           path: test-vectors/ledger_vectors.json
 
-  # Phase 2+ jobs (rust-core, ingest-cpp, zk-noir, bridge-zig, differential)
-  # are added here as each subsystem lands and consumes the vectors artifact.
+  core-rust:
+    name: Rust core (committed vectors)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core-rust
+      - run: make core-test
+
+  differential:
+    name: Cross-language differential (fresh oracle output -> Rust)
+    needs: [spec-haskell]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-vectors
+          path: fresh-vectors
+      - name: Committed vectors must match the oracle
+        run: diff -u -w -B --strip-trailing-cr test-vectors/ledger_vectors.json fresh-vectors/ledger_vectors.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core-rust
+      - name: Rust engine must reproduce the fresh vectors
+        run: |
+          cp fresh-vectors/ledger_vectors.json test-vectors/ledger_vectors.json
+          make core-test
+
+  # Phase 3+ jobs (ingest-cpp, zk-noir, bridge-zig) are added here as each
+  # subsystem lands and joins the differential job.
