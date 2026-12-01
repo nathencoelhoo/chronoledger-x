@@ -11,13 +11,9 @@ VECTOR_DIR := test-vectors
 
 help:
 > @echo "ChronoLedger-X"
-> @echo "  make spec-build    compile the Haskell oracle and its tests"
-> @echo "  make spec-test     run QuickCheck properties, regenerate $(VECTOR_DIR)/ledger_vectors.json"
-> @echo "  make core-build    compile the Rust core"
-> @echo "  make core-test     run Rust unit tests and the differential test against the vectors"
-> @echo "  make differential  regenerate vectors from the oracle, then check Rust against them"
-> @echo "  make all           everything built so far"
-> @echo "  make clean         remove build artifacts"
+> @echo "  make spec-test     Haskell properties, regenerate vectors"
+> @echo "  make core-test     Rust unit tests and differential test"
+> @echo "  make differential  both, in order"
 
 all: differential
 
