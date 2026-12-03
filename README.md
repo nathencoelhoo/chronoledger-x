@@ -2,14 +2,14 @@
 
 An ultra-high-assurance, deterministic, **bi-temporal double-entry ledger** with a **zero-knowledge solvency engine**, built as a polyglot monorepo. Every subsystem is written in the language best suited to its job, and every one of them is held to the same executable mathematical specification.
 
-> Status: **Phase 2 of 5** complete (Haskell oracle + Rust core with differential tests).
+> Status: **Phase 3 of 5** complete (Haskell oracle, Rust core, C++ ingestion, all differentially tested).
 
 ## Architecture
 
 ```
 chronoledger-x/
 ├── spec-haskell/   Formal oracle: invariants, QuickCheck properties, JSON test vectors
-├── ingest-cpp/     C++20 lock-free ingestion, zero-copy binary parser      (Phase 3)
+├── ingest-cpp/     C++20 lock-free ingestion, zero-copy binary parser
 ├── core-rust/      Deterministic state machine, Merkle Sum Tree, WAL
 ├── zk-noir/        ZK circuits: solvency and private AML limits            (Phase 4)
 ├── bridge-zig/     C-ABI bridge and deterministic arena allocator          (Phase 5)
@@ -71,6 +71,23 @@ chronoledger-x/
 
 `core-rust/tests/differential.rs` replays every case in `test-vectors/ledger_vectors.json` and requires identical accept/reject outcomes, balances at arbitrary (valid, transaction) cuts and final trial balances. It also round-trips each resulting ledger through the WAL, checks torn-write recovery, and builds and verifies Merkle Sum Tree proofs. CI regenerates the vectors from the oracle and fails if the committed copy is stale or Rust disagrees.
 
+## The C++ ingestion layer (Phase 3)
+
+`ingest-cpp/` is header-only C++20 with no dependencies, built with `-Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror`.
+
+| Header | What it does |
+|---|---|
+| `ring.hpp` | `SpscRing` (producer and consumer indices on separate `alignas(64)` lines, each side caching the other's index) and `MpmcRing` (bounded Vyukov queue with cache-line-aligned cells). Trivially copyable payloads, no allocation after construction, never blocks |
+| `wire.hpp` | Binary frame format with CRC32, plus a zero-copy `FrameView` that decodes fields straight out of the caller's buffer. Every truncation and every single-bit flip is rejected |
+| `validate.hpp` | Allocation-free twin of the Rust and Haskell transaction validation, with identical check order and error codes. Balance uses a 192-bit exact accumulator, so no input can overflow it |
+| `ingest.hpp` | Splits a byte stream into frames, validates them in place and publishes 24-byte `Ticket`s (offset + length, never the payload) to a ring |
+
+The wire format carries valid time only. Transaction time is stamped by the ledger on commit, so the ingestion layer cannot influence it.
+
+`tests/test_vectors.cpp` checks every operation in the Haskell vectors: transaction-level outcomes must match exactly, and every representable transaction must survive encode, parse and in-place validation unchanged. The ring tests run under ThreadSanitizer in CI, and the parsers run under ASan and UBSan.
+
+`make ingest-bench` prints informational throughput numbers (no pass/fail). Treat them as machine-specific: they depend on core count, pinning and frequency scaling.
+
 ## Build
 
 Requires [Stack](https://docs.haskellstack.org) (GHC 9.6, LTS 22.39).
@@ -78,7 +95,9 @@ Requires [Stack](https://docs.haskellstack.org) (GHC 9.6, LTS 22.39).
 ```sh
 make spec-test     # Haskell properties, regenerate test-vectors/ledger_vectors.json
 make core-test     # Rust unit tests + differential test (needs stable Rust)
-make differential  # both, in order
+make ingest-test   # C++ unit tests + differential test (needs g++ 13)
+make ingest-sanitize  # C++ under TSAN and ASan/UBSan
+make differential  # all three, in order
 make help
 ```
 
@@ -86,6 +105,6 @@ make help
 
 1. Monorepo foundation and Haskell oracle (done)
 2. Rust core engine with differential tests against the vectors (done)
-3. C++20 lock-free ingestion
+3. C++20 lock-free ingestion (done)
 4. Noir solvency and AML circuits
 5. Zig bridge and end-to-end differential CI
