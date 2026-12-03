@@ -5,15 +5,24 @@ SHELL := bash
 
 SPEC_DIR := spec-haskell
 CORE_DIR := core-rust
+INGEST_DIR := ingest-cpp
 VECTOR_DIR := test-vectors
 
-.PHONY: help all spec-build spec-test core-build core-test differential clean
+.PHONY: help all spec-build spec-test core-build core-test ingest-build ingest-test ingest-sanitize ingest-bench differential clean
 
 help:
 > @echo "ChronoLedger-X"
-> @echo "  make spec-test     Haskell properties, regenerate vectors"
-> @echo "  make core-test     Rust unit tests and differential test"
-> @echo "  make differential  both, in order"
+> @echo "  make spec-build    compile the Haskell oracle and its tests"
+> @echo "  make spec-test     run QuickCheck properties, regenerate $(VECTOR_DIR)/ledger_vectors.json"
+> @echo "  make core-build    compile the Rust core"
+> @echo "  make core-test     run Rust unit tests and the differential test against the vectors"
+> @echo "  make ingest-build  compile the C++ ingestion layer and its tests"
+> @echo "  make ingest-test   run C++ unit tests and the differential test against the vectors"
+> @echo "  make ingest-sanitize  run the C++ tests under ThreadSanitizer and ASan/UBSan"
+> @echo "  make ingest-bench  informational micro-benchmarks (no pass/fail)"
+> @echo "  make differential  regenerate vectors from the oracle, then check Rust and C++ against them"
+> @echo "  make all           everything built so far"
+> @echo "  make clean         remove build artifacts"
 
 all: differential
 
@@ -31,8 +40,22 @@ core-build:
 core-test:
 > cd $(CORE_DIR) && cargo test
 
-differential: spec-test core-test
+ingest-build:
+> $(MAKE) -C $(INGEST_DIR) all
+
+ingest-test:
+> $(MAKE) -C $(INGEST_DIR) test VECTORS=$(abspath $(VECTOR_DIR))/ledger_vectors.json
+
+ingest-sanitize:
+> $(MAKE) -C $(INGEST_DIR) tsan
+> $(MAKE) -C $(INGEST_DIR) asan VECTORS=$(abspath $(VECTOR_DIR))/ledger_vectors.json
+
+ingest-bench:
+> $(MAKE) -C $(INGEST_DIR) bench
+
+differential: spec-test core-test ingest-test
 
 clean:
 > cd $(SPEC_DIR) && stack clean --full
 > cd $(CORE_DIR) && cargo clean
+> $(MAKE) -C $(INGEST_DIR) clean
