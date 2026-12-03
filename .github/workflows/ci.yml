@@ -46,6 +46,19 @@ jobs:
           workspaces: core-rust
       - run: make core-test
 
+  ingest-cpp:
+    name: C++ ingestion (tests + sanitizers, committed vectors)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ --version
+      - run: make ingest-test
+      - name: ThreadSanitizer and ASan/UBSan
+        run: |
+          # TSAN cannot map memory with the runner's default ASLR entropy.
+          sudo sysctl vm.mmap_rnd_bits=28
+          make ingest-sanitize
+
   differential:
     name: Cross-language differential (fresh oracle output -> Rust)
     needs: [spec-haskell]
@@ -62,10 +75,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core-rust
-      - name: Rust engine must reproduce the fresh vectors
+      - name: Rust engine and C++ ingestion must reproduce the fresh vectors
         run: |
           cp fresh-vectors/ledger_vectors.json test-vectors/ledger_vectors.json
           make core-test
+          make ingest-test
 
-  # Phase 3+ jobs (ingest-cpp, zk-noir, bridge-zig) are added here as each
-  # subsystem lands and joins the differential job.
+  # Phase 4+ jobs (zk-noir, bridge-zig) are added here as each subsystem lands
+  # and joins the differential job.
