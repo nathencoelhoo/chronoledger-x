@@ -1,0 +1,2 @@
+[workspace]
+members = ["chrono_zk", "solvency", "inclusion", "aml_limit"]
