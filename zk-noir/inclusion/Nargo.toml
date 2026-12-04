@@ -1,0 +1,7 @@
+[package]
+name = "inclusion"
+type = "bin"
+authors = ["ChronoLedger-X"]
+
+[dependencies]
+chrono_zk = { path = "../chrono_zk" }
