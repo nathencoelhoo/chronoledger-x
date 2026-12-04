@@ -1,0 +1,7 @@
+[package]
+name = "aml_limit"
+type = "bin"
+authors = ["ChronoLedger-X"]
+
+[dependencies]
+chrono_zk = { path = "../chrono_zk" }
