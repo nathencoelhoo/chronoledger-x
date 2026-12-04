@@ -1,0 +1,6 @@
+[package]
+name = "chrono_zk"
+type = "lib"
+authors = ["ChronoLedger-X"]
+
+[dependencies]
