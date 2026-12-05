@@ -5,3 +5,6 @@ target/
 build/
 zig-cache/
 .zig-cache/
+zk-noir/*/Prover.toml
+zk-noir/*/Bad_*.toml
+zk-noir/target/
