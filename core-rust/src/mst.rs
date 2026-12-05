@@ -16,8 +16,10 @@
 //! padded with `empty` nodes to a power of two. Sums use checked `u128`
 //! arithmetic; overflow is an error, never a wrap.
 //!
-//! Privacy note: leaves here are unsalted. The zero-knowledge phase replaces
-//! this with blinded commitments proven inside Noir circuits.
+//! Privacy note: leaves are unsalted, so anyone who can guess an
+//! `(account, value)` pair can test it against a published root. The Noir
+//! solvency circuit proves statements about this exact tree without revealing
+//! the leaves to the verifier; salted leaves would be a further hardening step.
 
 use crate::ledger::AccountId;
 use crate::sha256::sha256;
@@ -110,10 +112,18 @@ pub struct MerkleSumTree {
 impl MerkleSumTree {
     /// Build a tree from leaves sorted by strictly ascending account id.
     pub fn build(leaves: &[Leaf]) -> Result<MerkleSumTree, MstError> {
+        Self::build_padded(leaves, 0)
+    }
+
+    /// Like [`MerkleSumTree::build`], but pads the bottom level to at least
+    /// `min_width` slots (rounded up to a power of two). The zero-knowledge
+    /// circuits have a fixed number of slots, so their roots equal the root of
+    /// a tree built with the same `min_width`.
+    pub fn build_padded(leaves: &[Leaf], min_width: usize) -> Result<MerkleSumTree, MstError> {
         if leaves.windows(2).any(|w| w[0].account >= w[1].account) {
             return Err(MstError::NotStrictlyAscending);
         }
-        let width = leaves.len().next_power_of_two();
+        let width = leaves.len().max(min_width).next_power_of_two();
         let mut current: Vec<Node> = leaves.iter().map(leaf_node).collect();
         current.resize(width, empty_node());
 
@@ -276,5 +286,52 @@ mod tests {
         let t = MerkleSumTree::build(&leaves(&[(1, 60), (2, 40)])).unwrap();
         assert!(is_solvent(&t.root(), 100));
         assert!(!is_solvent(&t.root(), 99));
+    }
+}
+
+#[cfg(test)]
+mod known_answers {
+    use super::*;
+
+    fn hex(h: &Hash) -> String {
+        h.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn leaf(a: u64, v: u128) -> Leaf {
+        Leaf {
+            account: AccountId(a),
+            value: v,
+        }
+    }
+
+    #[test]
+    fn node_hashes_match_independent_reference() {
+        assert_eq!(hex(&empty_node().hash), "dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986");
+        assert_eq!(hex(&leaf_node(&leaf(7, 42)).hash), "38562c8573185b1bad72c11a89c474c909892004682714595897de231b1966c5");
+        let p = parent(&leaf_node(&leaf(1, 10)), &leaf_node(&leaf(2, 20))).unwrap();
+        assert_eq!(hex(&p.hash), "441c4dabf77bd3eedf497c13f2afea33304519307e5e32a5889d9bf6cfd1481a");
+        assert_eq!(p.sum, 30);
+    }
+
+    #[test]
+    fn padded_tree_matches_independent_reference() {
+        let ls = [
+            leaf(2, 1000),
+            leaf(3, 25000),
+            leaf(5, 7),
+            leaf(7, 123456789012345678901234567890),
+            leaf(11, 1u128 << 100),
+        ];
+        let t = MerkleSumTree::build_padded(&ls, 8).unwrap();
+        assert_eq!(hex(&t.root().hash), "d72d42681b4895903b7aa18cfc4d3ddef0e95d71331db17cb7d5402d414acbda");
+        assert_eq!(t.root().sum, 1391107389240575080397937799273u128);
+        // Five leaves already pad to eight, so plain build agrees.
+        assert_eq!(MerkleSumTree::build(&ls).unwrap().root(), t.root());
+        // A smaller tree padded up to eight slots differs from the unpadded one.
+        let small = &ls[..2];
+        let padded = MerkleSumTree::build_padded(small, 8).unwrap();
+        assert_ne!(padded.root(), MerkleSumTree::build(small).unwrap().root());
+        assert_eq!(padded.prove(1).unwrap().siblings.len(), 3);
+        assert!(verify(&padded.root(), &padded.prove(1).unwrap()));
     }
 }
