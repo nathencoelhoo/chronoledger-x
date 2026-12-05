@@ -15,9 +15,9 @@ fn word(b0: u8, b1: u8, b2: u8, b3: u8) -> u32 {
 
 // Standard SHA-256 padding: 0x80, zeros, then the bit length as a big-endian u64.
 fn pad<let M: u32, let P: u32>(msg: [u8; M]) -> [u8; P] {
-    static_assert(P % 64 == 0, "padded length must be a multiple of 64");
-    static_assert(P >= M + 9, "padded length too small for the message");
-    static_assert(P < M + 73, "padded length larger than necessary");
+    assert(P % 64 == 0, "padded length must be a multiple of 64");
+    assert(P >= M + 9, "padded length too small for the message");
+    assert(P < M + 73, "padded length larger than necessary");
     let mut out = [0 as u8; P];
     for i in 0..M {
         out[i] = msg[i];
@@ -25,7 +25,8 @@ fn pad<let M: u32, let P: u32>(msg: [u8; M]) -> [u8; P] {
     out[M] = 0x80;
     let bits = (M as u64) * 8;
     for k in 0..8 {
-        out[P - 1 - k] = ((bits >> (8 * (k as u8))) & 0xFF) as u8;
+        let shift = (8 * k) as u64;
+        out[P - 1 - k] = ((bits >> shift) & 0xFF) as u8;
     }
     out
 }
