@@ -59,7 +59,7 @@ pub fn root<let LEAVES: u32, let DEPTH: u32>(
     values: [u128; LEAVES],
     present: [bool; LEAVES],
 ) -> Node {
-    static_assert(LEAVES == 1 << (DEPTH as u8), "LEAVES must equal 2^DEPTH");
+    assert(LEAVES == 1 << DEPTH, "LEAVES must equal 2^DEPTH");
     for i in 1..LEAVES {
         if present[i] {
             assert(present[i - 1], "padding slots must be trailing");
@@ -76,7 +76,7 @@ pub fn root<let LEAVES: u32, let DEPTH: u32>(
     // Fold level by level, in place: parent i reads children 2i and 2i+1,
     // both at or above i, so nothing still needed is overwritten.
     for level in 0..DEPTH {
-        let parents = LEAVES >> ((level + 1) as u8);
+        let parents = LEAVES >> (level + 1);
         for i in 0..LEAVES / 2 {
             if i < parents {
                 nodes[i] = parent(nodes[2 * i], nodes[2 * i + 1]);
