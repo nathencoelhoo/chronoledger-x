@@ -15,11 +15,11 @@ fn main(
     sibling_hashes: [[u8; 32]; DEPTH],
     sibling_sums: [u128; DEPTH],
 ) {
-    assert((index >> (DEPTH as u8)) == 0, "index outside the tree");
+    assert((index >> DEPTH) == 0, "index outside the tree");
     let mut node = leaf_node(account, value);
     for level in 0..DEPTH {
         let sibling = Node { hash: sibling_hashes[level], sum: sibling_sums[level] };
-        let node_is_right = ((index >> (level as u8)) & 1) == 1;
+        let node_is_right = ((index >> level) & 1) == 1;
         let left = if node_is_right { sibling } else { node };
         let right = if node_is_right { node } else { sibling };
         node = parent(left, right);
