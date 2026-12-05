@@ -15,3 +15,4 @@ pub mod ledger;
 pub mod mst;
 pub mod sha256;
 pub mod wal;
+pub mod zk;
