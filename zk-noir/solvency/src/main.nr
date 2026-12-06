@@ -1,29 +1,31 @@
-// Proof that one account's liability is included in a published root.
+// Proof of solvency.
 //
-// Public:  root_hash, root_sum (the committed total), account and value.
-// Private: the leaf position and the sibling path.
-use chrono_zk::mst::{leaf_node, Node, parent};
+// Public:  root_hash (the published Merkle Sum Tree root) and assets.
+// Private: every liability leaf.
+//
+// Proves that the committed liabilities tree has the published root and that
+// its total liabilities do not exceed `assets`. The total itself, and every
+// individual balance, stays private; only the verdict is revealed.
+//
+// Soundness notes:
+//  * every value is a u128, so a "negative liability" cannot be encoded;
+//  * subtree sums are overflow-checked u128 additions, so they cannot wrap;
+//  * the root hash binds all leaves and, through each node's hashed sum, every
+//    partial sum. Omitting customers is not detectable from the proof alone;
+//    that is what per-account inclusion proofs are for.
+use chrono_zk::mst::root;
 
+global LEAVES: u32 = 8;
 global DEPTH: u32 = 3;
 
 fn main(
     root_hash: pub [u8; 32],
-    root_sum: pub u128,
-    account: pub u64,
-    value: pub u128,
-    index: u32,
-    sibling_hashes: [[u8; 32]; DEPTH],
-    sibling_sums: [u128; DEPTH],
+    assets: pub u128,
+    accounts: [u64; LEAVES],
+    values: [u128; LEAVES],
+    present: [bool; LEAVES],
 ) {
-    assert((index >> (DEPTH as u8)) == 0, "index outside the tree");
-    let mut node = leaf_node(account, value);
-    for level in 0..DEPTH {
-        let sibling = Node { hash: sibling_hashes[level], sum: sibling_sums[level] };
-        let node_is_right = ((index >> (level as u8)) & 1) == 1;
-        let left = if node_is_right { sibling } else { node };
-        let right = if node_is_right { node } else { sibling };
-        node = parent(left, right);
-    }
-    assert(node.hash == root_hash, "path does not lead to the published root");
-    assert(node.sum == root_sum, "path sum does not match the published total");
+    let r = root::<LEAVES, DEPTH>(accounts, values, present);
+    assert(r.hash == root_hash, "liabilities do not match the published root");
+    assert(r.sum <= assets, "insolvent: liabilities exceed assets");
 }
