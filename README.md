@@ -2,7 +2,7 @@
 
 An ultra-high-assurance, deterministic, **bi-temporal double-entry ledger** with a **zero-knowledge solvency engine**, built as a polyglot monorepo. Every subsystem is written in the language best suited to its job, and every one of them is held to the same executable mathematical specification.
 
-> Status: **Phase 4 of 5** written (Noir circuits awaiting their first CI run); Phases 1 to 3 verified in CI.
+> Status: **Phase 4 of 5** complete and verified in CI (Haskell oracle, Rust core, C++ ingestion, Noir circuits).
 
 ## Architecture
 
@@ -126,5 +126,5 @@ make help
 1. Monorepo foundation and Haskell oracle (done)
 2. Rust core engine with differential tests against the vectors (done)
 3. C++20 lock-free ingestion (done)
-4. Noir solvency, inclusion and AML circuits (written, awaiting first CI run)
+4. Noir solvency, inclusion and AML circuits (done)
 5. Zig bridge and end-to-end differential CI
