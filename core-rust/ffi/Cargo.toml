@@ -1,0 +1,25 @@
+[package]
+name = "chronoledger-ffi"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "Apache-2.0"
+description = "C ABI over the ChronoLedger core: the only Rust crate here that contains unsafe code"
+publish = false
+
+[lib]
+name = "chronoledger_ffi"
+crate-type = ["staticlib"]
+
+[dependencies]
+chronoledger-core = { path = ".." }
+
+# A panic must never unwind into C, and money code must never wrap silently.
+[profile.release]
+panic = "abort"
+overflow-checks = true
+lto = true
+codegen-units = 1
+
+[profile.dev]
+overflow-checks = true
