@@ -7,9 +7,10 @@ SPEC_DIR := spec-haskell
 CORE_DIR := core-rust
 INGEST_DIR := ingest-cpp
 ZK_DIR := zk-noir
+BRIDGE_DIR := bridge-zig
 VECTOR_DIR := test-vectors
 
-.PHONY: help all spec-build spec-test core-build core-test ingest-build ingest-test ingest-sanitize ingest-bench zk-inputs zk-test differential clean
+.PHONY: help all spec-build spec-test core-build core-test ingest-build ingest-test ingest-sanitize ingest-bench zk-inputs zk-test bridge-test e2e e2e-sanitize differential clean
 
 help:
 > @echo "ChronoLedger-X"
@@ -23,6 +24,9 @@ help:
 > @echo "  make ingest-bench  informational micro-benchmarks (no pass/fail)"
 > @echo "  make zk-inputs     have the Rust core write Prover.toml files for the Noir circuits"
 > @echo "  make zk-test       run Noir tests and circuits on those inputs (needs nargo 1.0.0)"
+> @echo "  make bridge-test   Zig unit tests and the Rust C ABI crate's tests (needs zig 0.17.1)"
+> @echo "  make e2e           C++ -> Zig -> Rust replay of every oracle vector"
+> @echo "  make e2e-sanitize  the same under ASan/UBSan"
 > @echo "  make differential  regenerate vectors from the oracle, then check Rust and C++ against them"
 > @echo "  make all           everything built so far"
 > @echo "  make clean         remove build artifacts"
@@ -62,6 +66,15 @@ zk-inputs:
 zk-test: zk-inputs
 > bash $(ZK_DIR)/check.sh
 
+bridge-test:
+> $(MAKE) -C $(BRIDGE_DIR) unit ffi-test
+
+e2e:
+> $(MAKE) -C $(BRIDGE_DIR) e2e VECTORS=$(abspath $(VECTOR_DIR))/ledger_vectors.json
+
+e2e-sanitize:
+> $(MAKE) -C $(BRIDGE_DIR) e2e-sanitize VECTORS=$(abspath $(VECTOR_DIR))/ledger_vectors.json
+
 differential: spec-test core-test ingest-test
 
 clean:
@@ -69,3 +82,4 @@ clean:
 > cd $(CORE_DIR) && cargo clean
 > $(MAKE) -C $(INGEST_DIR) clean
 > rm -rf $(ZK_DIR)/target
+> $(MAKE) -C $(BRIDGE_DIR) clean
