@@ -80,6 +80,39 @@ jobs:
           nargo --version | grep -F "$NOIR_VERSION"
       - run: make zk-test
 
+  bridge-e2e:
+    name: Zig bridge and five-language end-to-end (fresh oracle vectors)
+    needs: [spec-haskell]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-vectors
+          path: fresh-vectors
+      - name: Install Zig (pinned, checksum-verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o zig.tar.xz https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  zig.tar.xz" | sha256sum -c -
+          mkdir -p "$HOME/zig"
+          tar -xJf zig.tar.xz -C "$HOME/zig" --strip-components=1
+          echo "$HOME/zig" >> "$GITHUB_PATH"
+          "$HOME/zig/zig" version
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            core-rust
+            core-rust/ffi
+      - name: Replay the fresh vectors through C++ -> Zig -> Rust
+        run: |
+          cp fresh-vectors/ledger_vectors.json test-vectors/ledger_vectors.json
+          make bridge-test
+          make e2e
+      - name: Same replay with the C++ side under ASan and UBSan
+        run: make e2e-sanitize
+
   differential:
     name: Cross-language differential (fresh oracle output -> Rust)
     needs: [spec-haskell]
@@ -102,4 +135,3 @@ jobs:
           make core-test
           make ingest-test
 
-  # Phase 5 adds bridge-zig and an end-to-end job that joins every subsystem.
