@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod crc32;
+pub mod frame;
 pub mod ledger;
 pub mod mst;
 pub mod sha256;
