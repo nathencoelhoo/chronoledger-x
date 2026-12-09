@@ -253,6 +253,16 @@ fn fakeCommit(ctx: ?*anyopaque, frame: [*]const u8, len: usize, tx_time: u64) ca
     return if (frame[0] == 0xFF) 7 else 0;
 }
 
+// Counts commits without recording them, for tests that push many frames.
+fn countingCommit(ctx: ?*anyopaque, frame: [*]const u8, len: usize, tx_time: u64) callconv(.c) i32 {
+    _ = frame;
+    _ = len;
+    _ = tx_time;
+    const n: *usize = @ptrCast(@alignCast(ctx.?));
+    n.* += 1;
+    return 0;
+}
+
 fn reentrantCommit(ctx: ?*anyopaque, frame: [*]const u8, len: usize, tx_time: u64) callconv(.c) i32 {
     _ = frame;
     _ = len;
@@ -362,23 +372,29 @@ test "batching does not change what is committed or in what order" {
 test "the bridge never writes outside the block it was given" {
     var big: [64 + 2048 + 64]u8 align(64) = undefined;
     @memset(big[0..], 0xAB);
-    var rec = Recorder{};
-    const h = clb_bridge_init(big[64..].ptr, 2048, &fakeCommit, &rec);
+    var commits: usize = 0;
+    const h = clb_bridge_init(big[64..].ptr, 2048, &countingCommit, &commits);
     try check(h != null);
 
     var frame: [48]u8 = undefined;
     @memset(frame[0..], 0x11);
+    var submitted: usize = 0;
     var round: usize = 0;
     while (round < 50) : (round += 1) {
         var k: usize = 0;
         while (k < 8) : (k += 1) {
-            const rc = clb_bridge_submit(h, frame[0..].ptr, frame.len - k, round);
+            var rc = clb_bridge_submit(h, frame[0..].ptr, frame.len - k, round);
             if (rc == STATUS_ARENA_FULL) {
                 _ = clb_bridge_flush(h, null, 0);
+                rc = clb_bridge_submit(h, frame[0..].ptr, frame.len - k, round);
             }
+            try check(rc == STATUS_OK);
+            submitted += 1;
         }
         _ = clb_bridge_flush(h, null, 0);
     }
+    try check(commits == submitted);
+    try check(submitted == 400);
 
     for (big[0..64]) |byte| try check(byte == 0xAB);
     for (big[64 + 2048 ..]) |byte| try check(byte == 0xAB);
