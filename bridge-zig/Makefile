@@ -37,10 +37,12 @@ ffi-test:
 
 # The Zig bridge as a static library. No compiler-rt: the bridge does no
 # 128-bit or floating-point arithmetic, and the Rust library already carries
-# its own, so omitting it avoids duplicate symbols at link time.
+# its own, so omitting it avoids duplicate symbols at link time. Stack probing
+# is disabled because its helper (__zig_probe_stack) lives in compiler-rt; the
+# runtime safety checks stay on (ReleaseSafe).
 $(BUILD)/libclbridge.a: src/arena.zig src/bridge.zig
 > @mkdir -p $(BUILD)
-> cd $(BUILD) && $(ZIG) build-lib ../src/bridge.zig -static -fPIC -fno-compiler-rt -O ReleaseSafe --name clbridge
+> cd $(BUILD) && $(ZIG) build-lib ../src/bridge.zig -static -fPIC -fno-compiler-rt -fno-stack-check -O ReleaseSafe --name clbridge
 
 $(BUILD)/e2e: e2e/e2e.cpp $(BUILD)/libclbridge.a $(HEADERS)
 > $(MAKE) ffi
