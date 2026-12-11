@@ -8,6 +8,8 @@ ChronoLedger-X is pre-1.0 research and engineering software. It has **not been i
 
 Please report vulnerabilities privately using GitHub's private vulnerability reporting: open the repository's **Security** tab and choose **Report a vulnerability**. Do not file a public issue for anything that could be exploited.
 
+This is a personal project maintained on a best-effort basis. There is no response-time guarantee and no bug bounty.
+
 Helpful reports include the component and commit, a minimal reproduction (a test vector or witness file is ideal), and the impact you expect.
 
 ## Scope
