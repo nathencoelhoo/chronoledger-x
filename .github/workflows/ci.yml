@@ -16,13 +16,13 @@ jobs:
     name: Haskell oracle + test vectors
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: haskell-actions/setup@v2
         with:
           ghc-version: "9.6.6"
           enable-stack: true
           stack-version: latest
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.stack
@@ -30,7 +30,7 @@ jobs:
           key: stack-${{ runner.os }}-${{ hashFiles('spec-haskell/package.yaml', 'spec-haskell/stack.yaml') }}
           restore-keys: stack-${{ runner.os }}-
       - run: make spec-test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: test-vectors
           path: test-vectors/ledger_vectors.json
@@ -39,7 +39,7 @@ jobs:
     name: Rust core (committed vectors)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -50,7 +50,7 @@ jobs:
     name: C++ ingestion (tests + sanitizers, committed vectors)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: g++ --version
       - run: make ingest-test
       - name: ThreadSanitizer and ASan/UBSan
@@ -65,7 +65,7 @@ jobs:
     env:
       NOIR_VERSION: "1.0.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -85,8 +85,8 @@ jobs:
     needs: [spec-haskell]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           name: test-vectors
           path: fresh-vectors
@@ -118,8 +118,8 @@ jobs:
     needs: [spec-haskell]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           name: test-vectors
           path: fresh-vectors
