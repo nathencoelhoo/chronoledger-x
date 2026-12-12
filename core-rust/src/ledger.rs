@@ -301,6 +301,10 @@ impl Error for LedgerError {}
 pub struct Ledger {
     entries: Vec<Entry>,
     gross: BTreeMap<AccountId, i128>,
+    // A ledger resumed from a checkpoint holds only the entries after it.
+    // `base_seq` entries (and everything up to `base_tt`) were summarised.
+    base_seq: u64,
+    base_tt: Option<TransactionTime>,
 }
 
 impl Ledger {
@@ -309,7 +313,45 @@ impl Ledger {
         Ledger::default()
     }
 
-    /// Number of accepted entries.
+    /// A ledger that continues from a checkpoint: `base_seq` entries have
+    /// already been summarised, the last of them recorded at `base_tt`, and
+    /// every account's gross volume so far is `gross`. Only entries appended
+    /// from here on are held, so queries on this ledger alone cover just
+    /// those; see `compact::Compacted` for the combined view.
+    pub fn from_checkpoint(
+        base_seq: u64,
+        base_tt: Option<TransactionTime>,
+        gross: BTreeMap<AccountId, i128>,
+    ) -> Ledger {
+        Ledger {
+            entries: Vec::new(),
+            gross,
+            base_seq,
+            base_tt,
+        }
+    }
+
+    /// Sequence number the next appended entry will get.
+    pub fn next_seq(&self) -> u64 {
+        self.base_seq + self.entries.len() as u64
+    }
+
+    /// Number of entries summarised by the checkpoint this ledger resumed from.
+    pub fn base_seq(&self) -> u64 {
+        self.base_seq
+    }
+
+    /// Recorded time of the last summarised entry, if resumed from a checkpoint.
+    pub fn base_tt(&self) -> Option<TransactionTime> {
+        self.base_tt
+    }
+
+    /// Per-account gross volumes (including any summarised history).
+    pub fn gross_volumes(&self) -> &BTreeMap<AccountId, i128> {
+        &self.gross
+    }
+
+    /// Number of accepted entries held in memory.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -339,8 +381,9 @@ impl Ledger {
         tt: TransactionTime,
         tx: &Transaction,
     ) -> Result<BTreeMap<AccountId, i128>, LedgerError> {
-        if let Some(last) = self.entries.last() {
-            if tt < last.recorded {
+        let last = self.entries.last().map(|e| e.recorded).or(self.base_tt);
+        if let Some(last) = last {
+            if tt < last {
                 return Err(LedgerError::TxTimeRegression);
             }
         }
@@ -379,7 +422,7 @@ impl Ledger {
         for (account, gross) in updated {
             self.gross.insert(account, gross);
         }
-        let seq = self.entries.len() as u64;
+        let seq = self.next_seq();
         self.entries.push(Entry {
             seq,
             valid: vt,
