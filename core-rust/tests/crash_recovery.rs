@@ -50,8 +50,10 @@ struct Master {
     states: Vec<Ledger>,
 }
 
-fn build_master() -> Master {
-    let path = temp("master.wal");
+/// `tag` keeps each test's master file separate: tests run in parallel and
+/// must not delete each other's files.
+fn build_master(tag: &str) -> Master {
+    let path = temp(&format!("master-{tag}.wal"));
     let _ = fs::remove_file(&path);
     let (mut wal, mut ledger) = FileWal::open(&path).expect("open new log");
     let mut lens = vec![fs::metadata(&path).unwrap().len() as usize];
@@ -77,7 +79,7 @@ fn extra_tx() -> Transaction {
 
 #[test]
 fn recovery_after_a_crash_at_every_byte() {
-    let m = build_master();
+    let m = build_master("cut");
     let path = temp("cut.wal");
     for cut in 0..=m.image.len() {
         fs::write(&path, &m.image[..cut]).unwrap();
@@ -115,7 +117,7 @@ fn recovery_after_a_crash_at_every_byte() {
 
 #[test]
 fn a_flipped_bit_is_fatal_or_confined_to_the_final_record() {
-    let m = build_master();
+    let m = build_master("flip");
     let commits = m.states.len() - 1;
     let final_record_start = m.lens[commits - 1];
     let path = temp("flip.wal");
