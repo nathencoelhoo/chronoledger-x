@@ -187,8 +187,14 @@ fn decode_payload(payload: &[u8], offset: usize) -> Result<Record, WalError> {
     })
 }
 
-/// Scan a complete log image. Pure: no I/O.
+/// Scan a complete log image that starts at sequence 0. Pure: no I/O.
 pub fn decode_all(bytes: &[u8]) -> Result<Recovered, WalError> {
+    decode_all_from(bytes, 0)
+}
+
+/// Scan a log segment whose first record has sequence number `base_seq`
+/// (segments after a checkpoint do not start at 0). Pure: no I/O.
+pub fn decode_all_from(bytes: &[u8], base_seq: u64) -> Result<Recovered, WalError> {
     if bytes.len() < HEADER_LEN {
         return if MAGIC.starts_with(bytes) {
             Ok(Recovered {
@@ -239,7 +245,7 @@ pub fn decode_all(bytes: &[u8]) -> Result<Recovered, WalError> {
             });
         }
         let record = decode_payload(payload, pos)?;
-        if record.seq != records.len() as u64 {
+        if record.seq != base_seq + records.len() as u64 {
             return Err(WalError::Corrupt {
                 offset: pos,
                 reason: "sequence gap or reorder",
@@ -257,7 +263,13 @@ pub fn decode_all(bytes: &[u8]) -> Result<Recovered, WalError> {
 
 /// Rebuild a ledger by re-applying records in order.
 pub fn replay(records: &[Record]) -> Result<Ledger, WalError> {
-    let mut ledger = Ledger::new();
+    replay_onto(Ledger::new(), records)
+}
+
+/// Re-apply records on top of `ledger` (for example one resumed from a
+/// checkpoint). The first record's sequence number must equal
+/// `ledger.next_seq()`; `decode_all_from` guarantees that.
+pub fn replay_onto(mut ledger: Ledger, records: &[Record]) -> Result<Ledger, WalError> {
     for r in records {
         ledger
             .append(r.valid, r.recorded, r.tx.clone())
@@ -303,6 +315,13 @@ impl FileWal {
     /// Note: a production deployment should also `fsync` the containing
     /// directory after first creating the file.
     pub fn open(path: &Path) -> Result<(FileWal, Ledger), WalError> {
+        Self::open_with(path, Ledger::new())
+    }
+
+    /// Like [`FileWal::open`], for a segment that continues `base` (an empty
+    /// ledger, or one resumed from a checkpoint): the segment's first record
+    /// must have sequence number `base.next_seq()`.
+    pub fn open_with(path: &Path, base: Ledger) -> Result<(FileWal, Ledger), WalError> {
         let mut file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -311,8 +330,8 @@ impl FileWal {
             .open(path)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
-        let recovered = decode_all(&bytes)?;
-        let ledger = replay(&recovered.records)?;
+        let recovered = decode_all_from(&bytes, base.next_seq())?;
+        let ledger = replay_onto(base, &recovered.records)?;
 
         if recovered.valid_len == 0 {
             file.set_len(0)?;
@@ -345,7 +364,7 @@ impl FileWal {
         }
         ledger.validate(tt, &tx).map_err(CommitError::Rejected)?;
         let entry = Entry {
-            seq: ledger.len() as u64,
+            seq: ledger.next_seq(),
             valid: vt,
             recorded: tt,
             tx,
