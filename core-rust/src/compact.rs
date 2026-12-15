@@ -313,6 +313,21 @@ impl Compacted {
         Compacted { base, tail }
     }
 
+    /// Reassemble from a checkpoint and a tail that continues it (for example
+    /// one recovered from a log segment).
+    pub fn from_parts(base: Checkpoint, tail: Ledger) -> Result<Compacted, CheckpointError> {
+        if tail.base_seq() != base.seq || tail.base_tt() != base.tt {
+            return Err(CheckpointError::Mismatch);
+        }
+        Ok(Compacted { base, tail })
+    }
+
+    /// Mutable access to the live tail, for durable appends through a log.
+    /// The tail enforces every ledger rule itself.
+    pub fn tail_mut(&mut self) -> &mut Ledger {
+        &mut self.tail
+    }
+
     /// The summarised history.
     pub fn base(&self) -> &Checkpoint {
         &self.base
