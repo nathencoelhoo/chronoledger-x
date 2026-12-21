@@ -187,6 +187,29 @@ fn decode_payload(payload: &[u8], offset: usize) -> Result<Record, WalError> {
     })
 }
 
+/// Decode exactly one record (no file header), for example one received over
+/// a replication stream. The bytes must be precisely one record: a wrong
+/// length, either checksum failing, or a malformed payload is an error. The
+/// caller decides what the sequence number must be.
+pub fn decode_record(bytes: &[u8]) -> Result<Record, WalError> {
+    let corrupt = |reason| WalError::Corrupt { offset: 0, reason };
+    if bytes.len() < REC_HEAD {
+        return Err(corrupt("record shorter than its header"));
+    }
+    if crc32(&bytes[0..4]) != u32_at(bytes, 4) {
+        return Err(corrupt("record header checksum mismatch"));
+    }
+    let len = u32_at(bytes, 0) as usize;
+    if REC_HEAD.checked_add(len) != Some(bytes.len()) {
+        return Err(corrupt("record length does not match the bytes received"));
+    }
+    let payload = &bytes[REC_HEAD..];
+    if crc32(payload) != u32_at(bytes, 8) {
+        return Err(corrupt("payload checksum mismatch"));
+    }
+    decode_payload(payload, 0)
+}
+
 /// Scan a complete log image that starts at sequence 0. Pure: no I/O.
 pub fn decode_all(bytes: &[u8]) -> Result<Recovered, WalError> {
     decode_all_from(bytes, 0)
