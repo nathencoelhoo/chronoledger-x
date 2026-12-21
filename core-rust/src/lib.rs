@@ -15,6 +15,7 @@ pub mod crc32;
 pub mod frame;
 pub mod ledger;
 pub mod mst;
+pub mod replica;
 pub mod sha256;
 pub mod store;
 pub mod wal;
