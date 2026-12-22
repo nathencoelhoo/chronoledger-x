@@ -18,7 +18,7 @@ WARN := -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror
 INCLUDES := -I$(INGEST)/include -I$(INGEST)/tests
 HEADERS := $(wildcard $(INGEST)/include/chronoledger/*.hpp) $(wildcard $(INGEST)/tests/*.hpp)
 
-.PHONY: all unit ffi ffi-test e2e e2e-sanitize clean
+.PHONY: all unit ffi ffi-test e2e e2e-sanitize bench clean
 
 all: unit ffi-test e2e
 
@@ -57,6 +57,14 @@ e2e-sanitize: $(BUILD)/libclbridge.a
 > $(MAKE) ffi
 > $(CXX) -std=c++20 $(WARN) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -pthread $(INCLUDES) e2e/e2e.cpp $(BUILD)/libclbridge.a $(FFI_LIB) -ldl -lm -o $(BUILD)/e2e_asan
 > $(BUILD)/e2e_asan $(VECTORS)
+
+# End-to-end throughput benchmark (informational; see bench/bench_pipeline.cpp).
+$(BUILD)/bench_pipeline: bench/bench_pipeline.cpp $(BUILD)/libclbridge.a $(HEADERS)
+> $(MAKE) ffi
+> $(CXX) -std=c++20 $(WARN) -O3 -pthread $(INCLUDES) bench/bench_pipeline.cpp $(BUILD)/libclbridge.a $(FFI_LIB) -ldl -lm -o $@
+
+bench: $(BUILD)/bench_pipeline
+> $(BUILD)/bench_pipeline
 
 clean:
 > rm -rf $(BUILD)
