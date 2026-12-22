@@ -2,6 +2,14 @@
 
 All notable changes are recorded here. The format follows Keep a Changelog; versions follow Semantic Versioning once 1.0 is reached.
 
+## [Unreleased]
+
+### Added
+- `core-rust`: checkpoints and compaction (`compact.rs`), a durable directory store with atomic checkpoint publication and archived log segments (`store.rs`), and hash-chained log replication with a leader and follower (`replica.rs`).
+- Tests: equivalence of compacted and uncompacted ledgers, crash recovery at every byte of real log files, durable-store crash windows, and replication convergence, disorder, damage and divergence.
+- Benchmarks for all three runtime layers (`make bench`) and a CI job that publishes them as tables in the run summary: ring throughput and latency percentiles, wire parsing, ledger, log, tree, compaction, replication and end-to-end pipeline throughput.
+- Repository housekeeping: Apache-2.0 `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, CI badge, and Node 24 action versions.
+
 ## [0.1.0] - 2026-12-11
 
 First tagged release: five languages, one specification, verified together in CI.
