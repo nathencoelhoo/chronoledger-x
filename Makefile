@@ -10,7 +10,7 @@ ZK_DIR := zk-noir
 BRIDGE_DIR := bridge-zig
 VECTOR_DIR := test-vectors
 
-.PHONY: help all spec-build spec-test core-build core-test ingest-build ingest-test ingest-sanitize ingest-bench zk-inputs zk-test bridge-test e2e e2e-sanitize differential clean
+.PHONY: help all spec-build spec-test core-build core-test ingest-build ingest-test ingest-sanitize ingest-bench zk-inputs zk-test bridge-test e2e e2e-sanitize core-bench pipeline-bench bench differential clean
 
 help:
 > @echo "ChronoLedger-X"
@@ -27,6 +27,7 @@ help:
 > @echo "  make bridge-test   Zig unit tests and the Rust C ABI crate's tests (needs zig 0.17.1)"
 > @echo "  make e2e           C++ -> Zig -> Rust replay of every oracle vector"
 > @echo "  make e2e-sanitize  the same under ASan/UBSan"
+> @echo "  make bench         all benchmarks (informational), one record per line"
 > @echo "  make differential  regenerate vectors from the oracle, then check Rust and C++ against them"
 > @echo "  make all           everything built so far"
 > @echo "  make clean         remove build artifacts"
@@ -74,6 +75,16 @@ e2e:
 
 e2e-sanitize:
 > $(MAKE) -C $(BRIDGE_DIR) e2e-sanitize VECTORS=$(abspath $(VECTOR_DIR))/ledger_vectors.json
+
+core-bench:
+> cd $(CORE_DIR) && cargo run --release --example bench
+
+pipeline-bench:
+> $(MAKE) -C $(BRIDGE_DIR) bench
+
+# Output lines: NOTE,... / BENCH,<suite>,<name>,<ops>,<total ns>,<ns/op>,<ops/s> /
+# LAT,<suite>,<name>,<samples>,<p50>,<p99>,<p999>,<max> (all integers).
+bench: ingest-bench core-bench pipeline-bench
 
 differential: spec-test core-test ingest-test
 
