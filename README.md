@@ -124,6 +124,15 @@ Limits of this phase: tree size is fixed at 8 leaf slots (`LEAVES`/`DEPTH` in th
 
 Zig is pinned to 0.17.1 with a verified checksum and driven through its compiler commands rather than `build.zig`, because the build-system API changes much faster than the command-line flags used here.
 
+## Durability, compaction and replication
+
+Built on the Rust core and tested with the same discipline as everything else (`core-rust/src/{compact,store,replica}.rs`).
+
+- **Checkpoints and compaction.** A checkpoint keeps one net balance change per `(account, valid time)` plus each account's gross volume, so a transaction and its reversal vanish entirely. A compacted ledger answers every query at or after the checkpoint's transaction time exactly like the full ledger and applies the same acceptance rules, including the overflow and time-ordering rules across the boundary. Earlier times are refused with an explicit error instead of guessed.
+- **Durable store.** `Store` keeps a checkpoint (written by temp file, `fsync`, atomic rename, directory `fsync`) and log segments `wal-<seq>.log` in one directory. Compaction publishes the checkpoint first and then starts the next segment, so a crash at any point leaves a recoverable state. Old segments are kept as the archive; `read_history` rebuilds the complete ledger from them, which answers queries about times before a checkpoint.
+- **Crash testing on real files.** A log is cut at every byte length and reopened: recovery must yield exactly the history up to the last whole commit, repair the file and keep accepting commits. A bit flipped in every byte must be either fatal (damage before the final record) or confined to a torn final record. The same sweep runs on the live segment after a compaction.
+- **Replication.** Records carry a SHA-256 hash chain, so two parties compare one 32-byte head to know whether their histories are identical. A `Follower` applies records strictly in order, accepts identical re-deliveries, and refuses corruption, gaps and conflicting re-deliveries without changing state; `status` reports in sync, behind or diverged, including for a valid-looking record from the wrong history.
+
 ## Build
 
 Requires [Stack](https://docs.haskellstack.org) (GHC 9.6, LTS 22.39).
@@ -136,9 +145,36 @@ make ingest-sanitize  # C++ under TSAN and ASan/UBSan
 make zk-test       # Noir circuits on Rust-generated witnesses (needs nargo 1.0.0)
 make bridge-test   # Zig unit tests + Rust C ABI crate tests (needs zig 0.17.1)
 make e2e           # C++ -> Zig -> Rust replay of every oracle vector
+make bench         # informational benchmarks, all suites
 make differential  # Haskell, Rust and C++, in order
 make help
 ```
+
+## Performance
+
+Benchmarks are informational: they never fail on speed, but each one checks it computed the right answer, so a fast run cannot skip work. Everything is reported as integers (nanoseconds and operations per second); there is no floating point.
+
+```sh
+make bench    # C++ ingestion, Rust core, and the full C++ -> Zig -> Rust pipeline
+```
+
+| Suite | What it measures |
+|---|---|
+| `ingest-cpp` | SPSC and MPMC ring throughput, SPSC one-way latency percentiles (ping-pong between two pinned threads), frame encode, parse plus validate at 2, 4 and 64 postings, CRC32 bytes per second, and the full ingestion stream |
+| `core-rust` | Ledger append, balance query, transaction validation, frame encode and decode, log-record encoding, SHA-256 bytes per second, Merkle Sum Tree build and prove-and-verify, in-memory compaction, replication apply, and durable `fdatasync` commits |
+| `pipeline` | Frames per second through the real path: C++ frames, optionally the ingestion ring, the Zig staging arena and the Rust ledger, at two flush batch sizes |
+
+The `bench` job in CI runs all of it on a GitHub-hosted runner and writes the results as tables to the run summary, with the machine description above them.
+
+How to read the numbers:
+
+- They are only meaningful on the machine that produced them. CI runners are shared virtual machines, so expect run-to-run variation; a single run is an indication, not a measurement.
+- Benchmarks that need two threads running at once are skipped, with a note, when only one CPU is available, because spinning threads on one core measure scheduler time slices rather than the rings.
+- Latency is half of a measured round trip and includes the cost of reading the clock, which is tens of nanoseconds.
+- `wal_commit_fdatasync` is dominated by the storage device, not the code.
+- `ledger_balance_at` is linear in history by design (it is the oracle's definition); the compacted ledger bounds that cost to the live tail.
+
+No performance claim is made beyond what the latest run summary shows.
 
 ## What is verified, and what is not
 
@@ -148,6 +184,7 @@ make help
 - Rust, C++ and the full C++ → Zig → Rust path reproduce every outcome, balance and trial balance in the oracle's vectors. CI regenerates the vectors from the oracle and fails if the committed copy is stale.
 - The lock-free rings under ThreadSanitizer; the parsers, validators and the end-to-end driver under AddressSanitizer and UBSan.
 - The Noir circuits accept honest witnesses generated by the Rust core and reject every deliberately broken one, with the intended assertion message.
+- Compaction is invisible (identical answers and identical accept/reject decisions across 150 random ledgers with repeated compaction); the durable store tracks a plain ledger through random restarts and compactions; recovery after a crash at every byte of a log, and of a live segment after compaction, yields exactly the last whole commit; replicas converge under arbitrary batching and overlap and expose divergence through the hash chain.
 - Known-answer hashes, commitments and wire frames, computed independently with Python's `hashlib`, `struct` and `zlib`, are asserted in Haskell-, Rust-, C++- and Noir-side tests.
 
 **Not verified, or out of scope:**
@@ -156,8 +193,9 @@ make help
 - The Noir circuits are checked for satisfiability and rejection only. CI does not generate or verify proofs with a proving backend, and the circuits have not been audited. Tree size is fixed at 8 leaf slots.
 - The Merkle tree uses unsalted SHA-256 leaves, so it is not hiding against a verifier who can guess a balance.
 - The ring buffers are tested for correctness, not for latency. `make ingest-bench` prints numbers, but they depend entirely on the machine, and no performance claim is made.
-- The WAL is tested for torn-write recovery and corruption detection in-process, not against real power-loss behaviour, and does not `fsync` the parent directory on creation.
-- Single ledger, single writer. There is no replication, no snapshotting and no log compaction.
+- Crash recovery is tested by truncating and corrupting real files at every byte, which models torn writes but not real power loss or lying disks; `FileWal` itself does not `fsync` the parent directory on creation (the `Store` does).
+- Replication is the log-shipping logic only: no network transport, no leader election or failover, and a follower can only start from an empty ledger (it cannot yet bootstrap from a checkpoint). Single writer per leader.
+- Compaction keeps the archive segments forever; there is no retention policy or off-box archiving. Directory `fsync` after renames is performed on Unix-like systems only.
 
 ## Roadmap
 
